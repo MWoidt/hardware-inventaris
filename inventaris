@@ -1,0 +1,882 @@
+<title>Hardware-inventaris</title>
+<meta name="claude:search" content="Mobiele inventaris-app voor hardware: apparatuur, kabels en componenten met foto, serienummer, barcode, locatie en kenmerken. Past zich aan: compact op een telefoon, breed met meerdere kolommen op een pc-scherm. Zoek en filter op tags, voeg items toe met de camera, scan een QR- of streepjescode en laat Claude specificaties voorstellen. Ook bekend als voorraadbeheer of asset tracker.">
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&family=Space+Grotesk:wght@500;600;700&display=swap">
+<style>
+/* Layout: één kolom op de telefoon. Overzicht met vaste zoekbalk + tag-filters en kaarten (thumbnail links).
+   Toevoegen en bewerken delen één formulierscherm met een vaste actiebalk onderaan. */
+:root{
+  --bg:#EBEFF2; --surface:#FFFFFF; --surface-2:#F3F6F8; --ink:#101C26; --muted:#566673; --line:#D3DBE1;
+  --accent:#C2410C; --on-accent:#FFFFFF; --accent-soft:#FDE9DD; --accent-ink:#9A330A;
+  --danger:#B42318; --danger-soft:#FDECEA; --ok:#1B7F4B;
+  --shadow:0 1px 2px rgba(16,28,38,.06),0 4px 14px rgba(16,28,38,.06);
+  --font-display:"Space Grotesk",system-ui,sans-serif;
+  --font-body:"Inter",system-ui,-apple-system,"Segoe UI",sans-serif;
+  --font-mono:"JetBrains Mono",ui-monospace,Menlo,Consolas,monospace;
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    --bg:#0E151B; --surface:#151F27; --surface-2:#1C2832; --ink:#E7EDF1; --muted:#8FA1AE; --line:#2A3945;
+    --accent:#FF8A4C; --on-accent:#1B0B03; --accent-soft:#3A2214; --accent-ink:#FFB187;
+    --danger:#FF8F85; --danger-soft:#3A1B18; --ok:#5FD18F;
+    --shadow:0 1px 2px rgba(0,0,0,.3),0 4px 14px rgba(0,0,0,.25);
+    color-scheme:dark;
+  }
+}
+:root[data-theme="dark"]{
+  --bg:#0E151B; --surface:#151F27; --surface-2:#1C2832; --ink:#E7EDF1; --muted:#8FA1AE; --line:#2A3945;
+  --accent:#FF8A4C; --on-accent:#1B0B03; --accent-soft:#3A2214; --accent-ink:#FFB187;
+  --danger:#FF8F85; --danger-soft:#3A1B18; --ok:#5FD18F;
+  --shadow:0 1px 2px rgba(0,0,0,.3),0 4px 14px rgba(0,0,0,.25);
+  color-scheme:dark;
+}
+
+*,*::before,*::after{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{background:var(--bg);color:var(--ink);font:400 15px/1.45 var(--font-body);padding-bottom:calc(112px + env(safe-area-inset-bottom,0px))}
+body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset-top,0px);background:var(--bg);z-index:10}
+button,input,textarea{font:inherit;color:inherit}
+h1,h2,h3,p{margin:0}
+[hidden]{display:none!important}
+.wrap{width:100%;max-width:var(--maxw,760px);margin-inline:auto;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+svg.ico{flex:none;display:block}
+
+/* kop + zoeken */
+.top{padding-block:18px 10px}
+.top h1{font:700 26px/1.1 var(--font-display);letter-spacing:-.01em}
+.count{margin-top:4px;font:500 12px var(--font-mono);color:var(--muted);letter-spacing:.02em;min-height:16px}
+.toolbar{position:sticky;top:env(safe-area-inset-top,0px);z-index:20;background:var(--bg);box-shadow:0 1px 0 var(--line);padding-top:4px}
+.search{position:relative;display:block}
+.search input{width:100%;height:48px;padding:0 44px 0 44px;border:1px solid var(--line);border-radius:12px;background:var(--surface);font-size:16px;-webkit-appearance:none;appearance:none}
+.search input::-webkit-search-cancel-button{-webkit-appearance:none}
+.search .lead{position:absolute;left:14px;top:14px;color:var(--muted);pointer-events:none}
+.search .clear{position:absolute;right:4px;top:4px;width:40px;height:40px;border:0;background:none;border-radius:10px;color:var(--muted);display:grid;place-items:center;cursor:pointer}
+.chips{display:flex;gap:8px;overflow-x:auto;padding:10px 0 12px;scrollbar-width:none;-webkit-overflow-scrolling:touch}
+.chips::-webkit-scrollbar{display:none}
+.chip{flex:none;display:inline-flex;align-items:center;gap:6px;min-height:34px;padding:0 12px;border-radius:999px;border:1px solid var(--line);background:var(--surface);font-size:13px;font-weight:500;cursor:pointer;white-space:nowrap}
+.chip .n{font:500 11px var(--font-mono);color:var(--muted)}
+.chip[aria-pressed="true"]{background:var(--accent);border-color:var(--accent);color:var(--on-accent)}
+.chip[aria-pressed="true"] .n{color:inherit;opacity:.85}
+.chip.reset{background:none;border-style:dashed;color:var(--muted)}
+
+/* kaarten */
+.grid{display:grid;gap:10px;grid-template-columns:minmax(0,1fr);padding-top:14px}
+@media (min-width:640px){.grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.card{display:grid;grid-template-columns:84px minmax(0,1fr);gap:12px;padding:10px;background:var(--surface);border:1px solid var(--line);border-radius:14px;text-decoration:none;color:inherit;box-shadow:var(--shadow)}
+.thumb{width:84px;height:84px;border-radius:9px;background:var(--surface-2);display:grid;place-items:center;color:var(--muted);overflow:hidden}
+.thumb img{width:100%;height:100%;object-fit:cover;display:block}
+.card .body{min-width:0;display:flex;flex-direction:column;gap:3px}
+.card h2{font:600 16px/1.25 var(--font-display);overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.meta{color:var(--muted);font-size:13px;overflow-wrap:anywhere}
+.loc{display:flex;align-items:center;gap:4px;font:500 12px var(--font-mono);color:var(--muted);overflow-wrap:anywhere}
+.tags{display:flex;flex-wrap:wrap;gap:4px;margin-top:3px}
+.tag{font-size:12px;line-height:20px;padding:0 8px;border-radius:999px;background:var(--surface-2);border:1px solid var(--line)}
+.tag.more{color:var(--muted);border-style:dashed;background:none}
+.empty{margin-top:28px;padding:28px 20px;border:1px dashed var(--line);border-radius:14px;text-align:center;color:var(--muted);display:flex;flex-direction:column;align-items:center;gap:8px}
+.empty h2{font:600 17px var(--font-display);color:var(--ink)}
+.empty p{max-width:34ch}
+
+/* knoppen */
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:46px;padding:0 16px;border-radius:12px;border:1px solid var(--line);background:var(--surface);font-weight:600;font-size:15px;cursor:pointer;text-decoration:none;color:var(--ink)}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:var(--on-accent)}
+.btn.danger{background:var(--danger-soft);border-color:transparent;color:var(--danger)}
+.btn.small{min-height:38px;padding:0 12px;font-size:14px}
+.btn[disabled]{opacity:.55;cursor:default}
+.fab{position:fixed;z-index:25;right:calc(16px + env(safe-area-inset-right,0px));bottom:calc(16px + env(safe-area-inset-bottom,0px));min-height:52px;padding:0 20px;border-radius:999px;box-shadow:0 6px 20px rgba(0,0,0,.25)}
+.icon-btn{width:44px;height:44px;border-radius:12px;border:1px solid var(--line);background:var(--surface);display:grid;place-items:center;cursor:pointer;flex:none}
+
+/* formulier */
+.fhead{padding-block:14px 6px}
+.fhead-in{display:flex;align-items:center;gap:12px}
+.fhead h1{font:700 22px/1.1 var(--font-display)}
+.form{display:flex;flex-direction:column;gap:22px;padding-top:10px}
+.sec-title{font:500 11px var(--font-mono);letter-spacing:.1em;text-transform:uppercase;color:var(--muted);margin-bottom:8px}
+.photo{aspect-ratio:4/3;max-height:62vh;width:100%;border-radius:14px;background:var(--surface-2);border:1px solid var(--line);display:grid;place-items:center;overflow:hidden}
+.photo img{width:100%;height:100%;object-fit:contain;display:block}
+.ph-empty{display:flex;flex-direction:column;align-items:center;gap:6px;color:var(--muted);font-size:13px}
+.row-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+.note{font-size:13px;color:var(--muted)}
+.scan{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:14px;display:flex;flex-direction:column;gap:10px;box-shadow:var(--shadow)}
+.scan h2{font:600 16px var(--font-display);display:flex;align-items:center;gap:8px}
+.scan h2 .ico{color:var(--accent)}
+.lookup{background:var(--accent-soft);border:1px solid var(--line);border-radius:14px;padding:14px;display:flex;flex-direction:column;gap:10px}
+.lookup h3{font:600 15px var(--font-display);display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.lookup .kv{display:grid;grid-template-columns:96px minmax(0,1fr);gap:4px 10px;font-size:14px}
+.lookup .kv dt{color:var(--muted);font-size:13px}
+.lookup .kv dd{margin:0;overflow-wrap:anywhere}
+.lookup pre{margin:0;max-height:200px;overflow:auto;white-space:pre-wrap;font:400 13px/1.5 var(--font-mono);background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:10px}
+.pill{font:500 11px var(--font-mono);padding:2px 8px;border-radius:999px;background:var(--surface);border:1px solid var(--line);color:var(--ink)}
+.spin{width:18px;height:18px;border-radius:50%;border:2px solid var(--line);border-top-color:var(--accent);animation:sp .8s linear infinite;flex:none}
+@keyframes sp{to{transform:rotate(360deg)}}
+@media (prefers-reduced-motion:reduce){.spin{animation:none;border-top-color:var(--accent);border-right-color:var(--accent)}}
+.fields{display:flex;flex-direction:column;gap:14px}
+.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,170px),1fr));gap:14px}
+.field{display:flex;flex-direction:column;gap:6px;min-width:0}
+.field label{font-size:13px;font-weight:600}
+.field label .req{color:var(--accent)}
+.field input,.field textarea,.tagin{width:100%;border:1px solid var(--line);border-radius:10px;background:var(--surface);padding:0 12px;font-size:16px;min-width:0}
+.field input,.tagin{height:46px}
+.field textarea{padding:10px 12px;min-height:180px;resize:vertical;line-height:1.5}
+.mono{font-family:var(--font-mono)!important;font-size:15px!important}
+.err{color:var(--danger);font-size:13px}
+.inline{display:flex;gap:8px;align-items:stretch}
+.inline input{flex:1}
+.tagchips{display:flex;flex-wrap:wrap;gap:6px}
+.tagchips:empty{display:none}
+.tagc{display:inline-flex;align-items:center;gap:2px;min-height:32px;padding:0 4px 0 12px;border-radius:999px;background:var(--accent-soft);color:var(--accent-ink);font-size:13px;font-weight:500}
+.tagc button{width:28px;height:28px;border:0;background:none;border-radius:50%;color:inherit;display:grid;place-items:center;cursor:pointer}
+.sugg{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.sugg span{font-size:12px;color:var(--muted)}
+.sugg button{min-height:30px;padding:0 10px;border-radius:999px;border:1px dashed var(--line);background:none;font-size:13px;cursor:pointer}
+.danger-zone{border-top:1px solid var(--line);padding-top:18px;display:flex;flex-direction:column;gap:10px;align-items:flex-start}
+.actions{position:fixed;z-index:25;left:0;right:0;bottom:0;background:var(--surface);border-top:1px solid var(--line);padding-top:10px;padding-bottom:calc(10px + env(safe-area-inset-bottom,0px))}
+.actions .wrap{display:flex;gap:10px}
+.actions .primary{flex:1}
+.toast{position:fixed;z-index:40;left:50%;transform:translateX(-50%);bottom:calc(88px + env(safe-area-inset-bottom,0px));max-width:min(92vw,440px);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:12px;font-size:14px;box-shadow:0 6px 20px rgba(0,0,0,.25)}
+/* schermbewust: telefoon tot 639px, tablet 640-1023px, pc en HD-scherm vanaf 1024px */
+.form-side,.form-main{display:flex;flex-direction:column;gap:22px;min-width:0}
+.price{font:600 13px var(--font-mono);color:var(--accent-ink)}
+@media (max-width:380px){
+  .card{grid-template-columns:72px minmax(0,1fr);gap:10px}
+  .thumb{width:72px;height:72px}
+  .top h1{font-size:23px}
+  .btn.fab{padding:0 16px}
+}
+@media (min-width:1024px){
+  :root{--maxw:1240px}
+  body{font-size:16px}
+  .top{padding-block:28px 14px}
+  .top .wrap{display:flex;align-items:baseline;gap:16px;flex-wrap:wrap}
+  .top h1{font-size:34px}
+  .count{margin-top:0}
+  .search input{height:52px}
+  .search .lead{top:16px}
+  .chips{flex-wrap:wrap;overflow:visible}
+  .grid{grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;padding-top:18px}
+  .card{grid-template-columns:104px minmax(0,1fr);padding:12px;transition:border-color .15s,transform .15s}
+  .thumb{width:104px;height:104px}
+  .card h2{font-size:17px}
+  .form{display:grid;grid-template-columns:minmax(320px,420px) minmax(0,1fr);gap:32px;align-items:start}
+  .form-side{position:sticky;top:16px}
+  .photo{max-height:none}
+  .field textarea{min-height:280px}
+  .actions .wrap{justify-content:flex-end}
+  .actions .primary{flex:none;min-width:220px}
+  .toast{bottom:calc(96px + env(safe-area-inset-bottom,0px))}
+}
+@media (min-width:1024px) and (hover:hover){
+  .card:hover{border-color:var(--accent);transform:translateY(-1px)}
+  .chip:hover,.btn:hover,.icon-btn:hover{border-color:var(--accent)}
+}
+@media (min-width:1600px){
+  :root{--maxw:1560px}
+  .grid{grid-template-columns:repeat(4,minmax(0,1fr))}
+  .form{grid-template-columns:minmax(380px,520px) minmax(0,1fr);gap:40px}
+}
+.top .wrap{display:block}
+.top-row{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.sheet{position:fixed;inset:0;z-index:50;background:var(--bg);overflow-y:auto;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+.sheet-in{display:flex;flex-direction:column;gap:12px;padding-block:16px}
+.sheet-head{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.sheet-head h2{font:700 20px/1.2 var(--font-display)}
+.sqltext{width:100%;min-height:52vh;border:1px solid var(--line);border-radius:10px;background:var(--surface);padding:12px;font-family:var(--font-mono);font-size:12.5px;line-height:1.55;white-space:pre;overflow:auto;resize:vertical}
+.check{display:flex;align-items:center;gap:10px;font-size:14px;min-height:34px}
+.check input{width:20px;height:20px;accent-color:var(--accent)}
+.toast{z-index:60}
+</style>
+
+<div id="listView">
+  <header class="top"><div class="wrap">
+    <div class='top-row'><h1>Hardware-inventaris</h1><button class='btn small' id='sqlBtn' type='button'>SQL-export</button></div>
+    <p class="count" id="count"></p>
+  </div></header>
+  <div class="toolbar"><div class="wrap">
+    <label class="search">
+      <span class="lead" id="searchIco"></span>
+      <input id="q" type="search" placeholder="Zoek op naam, merk, model, notities of kenmerk" autocomplete="off" enterkeyhint="search" aria-label="Zoeken">
+      <button class="clear" id="qclear" type="button" aria-label="Zoekopdracht wissen" hidden></button>
+    </label>
+    <div class="chips" id="chips" role="group" aria-label="Filter op kenmerk" hidden></div>
+  </div></div>
+  <main class="wrap">
+    <div id="list" class="grid"></div>
+    <div id="listNote"></div>
+  </main>
+  <button class="btn primary fab" id="fab" type="button"></button>
+</div>
+
+<div id="formView" hidden></div>
+<div id='sqlSheet' class='sheet' role='dialog' aria-modal='true' aria-labelledby='sqlTitle' hidden>
+  <div class='wrap sheet-in'>
+    <div class='sheet-head'><h2 id='sqlTitle'>Export naar MariaDB</h2><button class='icon-btn' id='sqlClose' type='button' aria-label='Sluiten'></button></div>
+    <p class='note' id='sqlInfo'></p>
+    <label class='check'><input type='checkbox' id='sqlSchema' checked>Inclusief CREATE DATABASE en tabellen</label>
+    <textarea id='sqlText' class='sqltext' readonly spellcheck='false' aria-label='SQL-script'></textarea>
+    <div class='row-actions' style='margin-top:0'><button class='btn primary' id='sqlCopy' type='button'>Kopieer SQL</button><button class='btn' id='sqlSave' type='button' hidden>Download bestand</button></div>
+    <p class='note'>Uitvoeren in de terminal: mysql -u gebruiker -p &lt; bestand.sql. De download eindigt op .sql.txt omdat de app geen .sql toestaat; de naam mag je aanpassen. De foto's zelf zitten niet in het script, alleen hun verwijzing.</p>
+  </div>
+</div>
+<div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+
+<script>
+(function(){
+"use strict";
+var NS="http://www.w3.org/2000/svg";
+var ICONS={
+  search:'<path d="M11 18a7 7 0 1 1 0-14 7 7 0 0 1 0 14Zm9 3-4.3-4.3"/>',
+  plus:'<path d="M12 5v14M5 12h14"/>',
+  camera:'<path d="M4 8h3l1.5-2h7L17 8h3v11H4z"/><circle cx="12" cy="13" r="3.5"/>',
+  scan:'<path d="M4 8V5h3M17 4h3v3M20 16v3h-3M7 20H4v-3M7 12h10"/>',
+  pin:'<path d="M12 21s-6-5.6-6-10a6 6 0 1 1 12 0c0 4.4-6 10-6 10Z"/><circle cx="12" cy="11" r="2"/>',
+  back:'<path d="M15 5l-7 7 7 7"/>',
+  trash:'<path d="M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13"/>',
+  x:'<path d="M6 6l12 12M18 6 6 18"/>',
+  chip:'<rect x="6" y="6" width="12" height="12" rx="2"/><path d="M9 3v3M15 3v3M9 18v3M15 18v3M3 9h3M3 15h3M18 9h3M18 15h3"/>',
+  image:'<rect x="4" y="5" width="16" height="14" rx="2"/><circle cx="9" cy="10" r="1.5"/><path d="m5 18 5-5 4 4 2-2 4 4"/>',
+  wand:'<path d="M5 19 15 9M14 4l1 2 2 1-2 1-1 2-1-2-2-1 2-1zM19 12l.7 1.3L21 14l-1.3.7L19 16l-.7-1.3L17 14l1.3-.7z"/>',
+  ext:'<path d="M14 5h5v5M19 5l-8 8M17 14v5H5V7h5"/>'
+};
+function ico(name,size){
+  size=size||20;
+  var s=document.createElementNS(NS,"svg");
+  s.setAttribute("viewBox","0 0 24 24");s.setAttribute("width",size);s.setAttribute("height",size);
+  s.setAttribute("fill","none");s.setAttribute("stroke","currentColor");s.setAttribute("stroke-width","1.8");
+  s.setAttribute("stroke-linecap","round");s.setAttribute("stroke-linejoin","round");
+  s.setAttribute("aria-hidden","true");s.setAttribute("class","ico");
+  s.innerHTML=ICONS[name]||"";
+  return s;
+}
+function h(tag,props){
+  var el=document.createElement(tag);
+  var p=props||{};
+  Object.keys(p).forEach(function(k){
+    var v=p[k];
+    if(v==null||v===false)return;
+    if(k==="class")el.className=v;
+    else if(k.slice(0,2)==="on")el.addEventListener(k.slice(2),v);
+    else if(k==="for")el.setAttribute("for",v);
+    else if(k in el&&k!=="list"&&k!=="form"&&k!=="style")el[k]=v;
+    else el.setAttribute(k,v===true?"":v);
+  });
+  for(var i=2;i<arguments.length;i++){
+    var kids=[].concat(arguments[i]);
+    for(var j=0;j<kids.length;j++){
+      var c=kids[j];
+      if(c==null||c===false)continue;
+      el.append(c.nodeType?c:document.createTextNode(String(c)));
+    }
+  }
+  return el;
+}
+function $(s,r){return (r||document).querySelector(s)}
+function isTouch(){return window.matchMedia&&window.matchMedia("(pointer:coarse)").matches}
+function asUrl(s){var v=String(s||"").trim();if(!v)return null;if(/^www\./i.test(v))v="https://"+v;return /^https?:\/\/[^\s]+$/i.test(v)?v:null}
+function fmtPrice(n){return typeof n==="number"?new Intl.NumberFormat("nl-BE",{style:"currency",currency:"EUR"}).format(n):""}
+function parsePrice(s){var v=String(s==null?"":s).replace(/[€\s]/g,"");if(!v)return null;if(v.indexOf(",")>-1)v=v.replace(/\./g,"").replace(",",".");var n=parseFloat(v);return isFinite(n)&&n>=0?Math.round(n*100)/100:null}
+function norm(s){return String(s||"").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g,"").trim()}
+function newId(){return "h"+Date.now().toString(36)+Math.random().toString(36).slice(2,6)}
+function clean(s,max){return String(s==null?"":s).replace(/\s+/g," ").trim().slice(0,max||200)}
+
+var state={items:[],loaded:false,slow:false,dbMissing:false,col:null,assets:null,sample:null,
+  query:"",tags:new Set(),draft:null,scroll:0,saving:false};
+
+/* ---------- melding ---------- */
+var toastTimer=null;
+function toast(msg){
+  var t=$("#toast");t.textContent=msg;t.hidden=false;
+  clearTimeout(toastTimer);toastTimer=setTimeout(function(){t.hidden=true},3600);
+}
+
+/* ---------- overzicht ---------- */
+function toItem(d){
+  var x=d.data()||{};
+  var it={id:d.id,name:clean(x.name,200),brand:clean(x.brand,100),model:clean(x.model,100),serial:clean(x.serial,100),
+    barcode:clean(x.barcode,1000),notes:typeof x.notes==="string"?x.notes:"",location:clean(x.location,150),
+    tags:Array.isArray(x.tags)?x.tags.filter(function(t){return typeof t==="string"&&t.trim()}).map(function(t){return clean(t,40)}):[],
+    photoId:typeof x.photoId==="string"?x.photoId:null,thumbId:typeof x.thumbId==="string"?x.thumbId:null,
+    price:typeof x.price==="number"&&isFinite(x.price)?x.price:null,
+    createdAt:x.createdAt||0,updatedAt:x.updatedAt||0};
+  it.hay=norm([it.name,it.brand,it.model,it.serial,it.barcode,it.notes,it.location,it.tags.join(" ")].join(" "));
+  return it;
+}
+function isFiltering(){return !!norm(state.query)||state.tags.size>0}
+function visible(){
+  var words=norm(state.query).split(/\s+/).filter(Boolean);
+  var need=Array.from(state.tags);
+  return state.items.filter(function(it){
+    if(need.length){var ts=it.tags.map(norm);if(!need.every(function(n){return ts.indexOf(n)>-1}))return false}
+    return words.every(function(w){return it.hay.indexOf(w)>-1});
+  }).sort(function(a,b){return a.name.localeCompare(b.name,"nl",{sensitivity:"base"})});
+}
+function thumbEl(it){
+  var id=it.thumbId||it.photoId;
+  var ph=h("div",{class:"thumb"},ico("chip",30));
+  if(!id)return ph;
+  var img=h("img",{src:"/_blob/"+id,alt:"",loading:"lazy",decoding:"async"});
+  img.addEventListener("error",function(){ph.replaceChildren(ico("chip",30))});
+  ph.replaceChildren(img);
+  return ph;
+}
+function card(it){
+  var sub=[it.brand,it.model].filter(Boolean).join(" · ");
+  var tags=it.tags.slice(0,4).map(function(t){return h("span",{class:"tag"},t)});
+  if(it.tags.length>4)tags.push(h("span",{class:"tag more"},"+"+(it.tags.length-4)));
+  return h("a",{class:"card",href:"#item-"+it.id},
+    thumbEl(it),
+    h("div",{class:"body"},
+      h("h2",{},it.name||"Zonder naam"),
+      sub&&h("p",{class:"meta"},sub),
+      it.price!=null&&h("p",{class:"price"},fmtPrice(it.price)+" incl. btw"),
+      it.location&&h("p",{class:"loc"},ico("pin",14),it.location),
+      tags.length&&h("div",{class:"tags"},tags)));
+}
+function msgBox(title,text,action){
+  return h("div",{class:"empty"},h("h2",{},title),text&&h("p",{},text),action);
+}
+function renderChips(){
+  var chipsEl=$("#chips"),counts=new Map();
+  state.items.forEach(function(it){
+    var seen=new Set();
+    it.tags.forEach(function(t){
+      var k=norm(t);if(!k||seen.has(k))return;seen.add(k);
+      var c=counts.get(k)||{label:t,n:0};c.n++;counts.set(k,c);
+    });
+  });
+  Array.from(state.tags).forEach(function(k){if(!counts.has(k))state.tags.delete(k)});
+  var sorted=Array.from(counts.entries()).sort(function(a,b){return b[1].n-a[1].n||a[1].label.localeCompare(b[1].label,"nl")});
+  var top=sorted.slice(0,14);
+  state.tags.forEach(function(k){if(!top.some(function(e){return e[0]===k}))top.push([k,counts.get(k)])});
+  var nodes=top.map(function(e){
+    return h("button",{class:"chip",type:"button","aria-pressed":state.tags.has(e[0])?"true":"false",onclick:function(){
+      if(state.tags.has(e[0]))state.tags.delete(e[0]);else state.tags.add(e[0]);renderList();
+    }},e[1].label,h("span",{class:"n"},e[1].n));
+  });
+  if(state.tags.size)nodes.push(h("button",{class:"chip reset",type:"button",onclick:function(){state.tags.clear();renderList()}},"Wis filters"));
+  chipsEl.replaceChildren.apply(chipsEl,nodes);
+  chipsEl.hidden=!nodes.length;
+}
+function renderList(){
+  var all=state.items,shown=visible(),note=$("#listNote");
+  $("#count").textContent=!state.loaded?"":(isFiltering()?shown.length+" van "+all.length+" items":all.length+(all.length===1?" item":" items"));
+  renderChips();
+  var list=$("#list");list.replaceChildren.apply(list,shown.map(card));
+  note.replaceChildren();
+  if(state.dbMissing)note.append(msgBox("Opslag niet beschikbaar","Open deze pagina in Claude, ingelogd, om je inventaris te bekijken en te bewaren."));
+  else if(!state.loaded)note.append(state.slow?msgBox("De opslag antwoordt traag","De lijst verschijnt zodra de gegevens binnen zijn. Controleer eventueel je verbinding."):msgBox("Inventaris laden…",""));
+  else if(!all.length)note.append(msgBox("Nog geen hardware","Tik op + Nieuw item en begin met het scannen van een code, of vul de velden zelf in."));
+  else if(!shown.length)note.append(msgBox("Niets gevonden","Geen item past bij deze zoekopdracht en filters.",
+    h("button",{class:"btn small",type:"button",onclick:function(){state.query="";state.tags.clear();$("#q").value="";$("#qclear").hidden=true;renderList()}},"Alles tonen")));
+}
+
+/* ---------- foto's en codes ---------- */
+function loadImg(file){
+  return new Promise(function(res,rej){
+    var u=URL.createObjectURL(file),i=new Image();
+    i.onload=function(){URL.revokeObjectURL(u);res(i)};
+    i.onerror=function(){URL.revokeObjectURL(u);rej(new Error("img"))};
+    i.src=u;
+  });
+}
+async function resizeImage(file,max,q){
+  var bmp;
+  try{bmp=await createImageBitmap(file,{imageOrientation:"from-image"})}catch(e){bmp=await loadImg(file)}
+  var w=bmp.width||bmp.naturalWidth,hh=bmp.height||bmp.naturalHeight,k=Math.min(1,max/Math.max(w,hh));
+  var c=document.createElement("canvas");c.width=Math.max(1,Math.round(w*k));c.height=Math.max(1,Math.round(hh*k));
+  var x=c.getContext("2d");x.fillStyle="#fff";x.fillRect(0,0,c.width,c.height);x.drawImage(bmp,0,0,c.width,c.height);
+  if(bmp.close)bmp.close();
+  return new Promise(function(res,rej){c.toBlob(function(b){b?res(b):rej(new Error("blob"))},"image/jpeg",q||.82)});
+}
+var zxingP=null;
+function loadZXing(){
+  if(window.ZXing)return Promise.resolve();
+  if(!zxingP)zxingP=new Promise(function(res,rej){
+    var s=document.createElement("script");
+    s.src="https://cdn.jsdelivr.net/npm/@zxing/library@0.21.3/umd/index.min.js";
+    s.onload=res;s.onerror=function(){zxingP=null;rej(new Error("zxing"))};
+    document.head.append(s);
+  });
+  return zxingP;
+}
+async function decodeCode(blob){
+  if("BarcodeDetector" in window){
+    try{
+      var det=new window.BarcodeDetector(),bmp=await createImageBitmap(blob),r=await det.detect(bmp);
+      if(r&&r.length&&r[0].rawValue)return r[0].rawValue;
+    }catch(e){}
+  }
+  try{
+    await loadZXing();
+    var hints=new Map();hints.set(window.ZXing.DecodeHintType.TRY_HARDER,true);
+    var reader=new window.ZXing.BrowserMultiFormatReader(hints),url=URL.createObjectURL(blob);
+    try{var res=await reader.decodeFromImageUrl(url);return res.getText()}
+    finally{URL.revokeObjectURL(url);try{reader.reset()}catch(e){}}
+  }catch(e){return null}
+}
+
+/* ---------- opzoeken via Claude ---------- */
+function lookupPrompt(d,nImg){
+  var lines=[
+    "Je helpt bij het invullen van een hardware-inventaris. Je kunt hier NIET op internet zoeken: gebruik alleen je eigen kennis en de eventueel meegestuurde foto's.",
+    "",
+    "Gegevens van het item:",
+    "- Barcode/QR-waarde of productlink: "+(d.barcode||"(leeg)")+(asUrl(d.barcode)?" (dit is een link: je kunt de pagina niet openen, maar merk, model en productnaam in de link zijn wel houvast)":""),
+    "- Naam: "+(d.name||"(leeg)"),
+    "- Merk: "+(d.brand||"(leeg)"),
+    "- Modelnummer: "+(d.model||"(leeg)"),
+    "- Serienummer: "+(d.serial||"(leeg)"),
+    "- Bestaande notities: "+(d.notes?d.notes.slice(0,1500):"(leeg)"),
+    ""
+  ];
+  if(nImg)lines.push("Bij dit verzoek horen "+nImg+" foto('s): eerst een foto van de code of het etiket (indien aanwezig), dan een foto van het item zelf. Lees er merk, model en serienummer af als die duidelijk zichtbaar zijn.","");
+  lines.push(
+    "Opdracht: bepaal welk product dit is. Een EAN/UPC-code of een willekeurige QR-waarde kun je meestal niet uit het hoofd opzoeken: koppel de code alleen aan een product als je dat met zekerheid weet, of als naam, merk, model of foto genoeg houvast geven. Verzin niets. Laat een veld leeg (\"\") als je het niet zeker weet. Neem een serienummer alleen over als het duidelijk leesbaar is op een foto.",
+    "",
+    "Antwoord uitsluitend met JSON in dit formaat:",
+    "{\"found\":true|false,\"confidence\":\"hoog\"|\"middel\"|\"laag\",\"name\":\"\",\"brand\":\"\",\"model\":\"\",\"serial\":\"\",\"notes\":\"\",\"tags\":[],\"price\":null,\"remark\":\"\"}",
+    "- name: korte, duidelijke itemnaam (bijv. 'Netwerkswitch 8 poorten').",
+    "- notes: specificaties in het Nederlands, één regel per punt als 'Label: waarde' (afmetingen, voeding/spanning, aansluitingen, snelheden, enz.). Alleen wat je zeker weet.",
+    "- tags: 3 tot 8 korte trefwoorden om op te zoeken (bijv. HDMI, 230V, Netwerk, USB-C).",
+    "- price: de prijs incl. btw in euro als getal (bijv. 49.99), alleen als je die met redelijke zekerheid kent; anders null. Het is een indicatie, geen actuele winkelprijs.",
+    "- remark: één zin over hoe zeker je bent en wat de gebruiker moet controleren."
+  );
+  return lines.join("\n");
+}
+function cleanLookup(r){
+  if(Array.isArray(r))r=r[0];
+  r=r&&typeof r==="object"?r:{};
+  var conf=["hoog","middel","laag"].indexOf(r.confidence)>-1?r.confidence:"laag";
+  var tags=(Array.isArray(r.tags)?r.tags:[]).map(function(t){return clean(t,30)}).filter(Boolean).slice(0,10);
+  return {found:r.found!==false&&!!(r.name||r.brand||r.model||r.notes),confidence:conf,name:clean(r.name,120),brand:clean(r.brand,80),
+    model:clean(r.model,80),serial:clean(r.serial,80),notes:String(r.notes||"").replace(/\r/g,"").trim().slice(0,4000),tags:tags,price:(typeof r.price==="number"&&isFinite(r.price)&&r.price>0&&r.price<100000)?Math.round(r.price*100)/100:null,remark:clean(r.remark,300)};
+}
+function lookupError(code){
+  switch(code){
+    case "not_granted":return "Je hebt deze pagina geen toestemming gegeven om Claude te gebruiken.";
+    case "rate_limited":return "Te veel verzoeken of je gebruikslimiet is bereikt. Probeer het later opnieuw.";
+    case "image_rejected":return "De foto werd geweigerd. Probeer een andere foto.";
+    case "invalid_json":return "Claude gaf geen bruikbaar antwoord. Probeer het opnieuw.";
+    case "sampling_disabled":case "not_declared":case "capability_disabled":case "capability_removed":
+      return "Opzoeken is in deze weergave niet beschikbaar.";
+    default:return "Opzoeken is mislukt. Probeer het opnieuw.";
+  }
+}
+
+/* ---------- formulier ---------- */
+function blankDraft(){return {id:null,name:"",brand:"",model:"",serial:"",barcode:"",price:"",notes:"",tags:[],location:"",photoId:null,thumbId:null,
+  pending:null,removePhoto:false,scanBlob:null,createdAt:0}}
+function draftFrom(it){var d=blankDraft();d.id=it.id;["name","brand","model","serial","barcode","notes","location","photoId","thumbId","createdAt"].forEach(function(k){d[k]=it[k]});d.tags=it.tags.slice();d.price=it.price==null?"":String(it.price).replace(".",",");return d}
+var formCtl=null;
+function freeDraft(){
+  if(formCtl){formCtl.abort();formCtl=null}
+  var d=state.draft;if(d&&d.pending&&d.pending.url)URL.revokeObjectURL(d.pending.url);
+  state.draft=null;
+}
+function leave(){location.hash=""}
+function topTags(exclude){
+  var c=new Map();
+  state.items.forEach(function(it){it.tags.forEach(function(t){var k=norm(t);var e=c.get(k)||{label:t,n:0};e.n++;c.set(k,e)})});
+  return Array.from(c.entries()).filter(function(e){return exclude.indexOf(e[0])<0}).sort(function(a,b){return b[1].n-a[1].n}).slice(0,10).map(function(e){return e[1].label});
+}
+
+function buildForm(){
+  var d=state.draft,isNew=!d.id,root=$("#formView"),inputs={},saving=false;
+  root.replaceChildren();
+
+  /* foto */
+  var photoBox=h("div",{class:"photo"});
+  var camIn=h("input",{type:"file",accept:"image/*",capture:"environment",hidden:true});
+  var galIn=h("input",{type:"file",accept:"image/*",hidden:true});
+  var scanIn=h("input",{type:"file",accept:"image/*",capture:"environment",hidden:true});
+  var btnRemove=h("button",{class:"btn small danger",type:"button",onclick:function(){
+    if(d.pending&&d.pending.url)URL.revokeObjectURL(d.pending.url);
+    d.pending=null;d.removePhoto=true;updatePhoto();
+  }},ico("trash",16),"Foto verwijderen");
+  function photoSrc(){return d.pending?d.pending.url:(d.photoId&&!d.removePhoto?"/_blob/"+d.photoId:null)}
+  function updatePhoto(){
+    var s=photoSrc();
+    photoBox.replaceChildren(s?h("img",{src:s,alt:"Foto van "+(d.name||"het item")}):h("div",{class:"ph-empty"},ico("image",34),h("span",{},"Nog geen foto")));
+    btnRemove.hidden=!s;
+  }
+  async function onPhoto(file){
+    if(!file)return;
+    if(!state.assets){toast("Foto's bewaren kan alleen met bewerkrechten op deze pagina.");return}
+    try{
+      var full=await resizeImage(file,1280,.82),thumb=await resizeImage(file,360,.8);
+      if(d.pending&&d.pending.url)URL.revokeObjectURL(d.pending.url);
+      d.pending={blob:full,thumb:thumb,url:URL.createObjectURL(full)};d.removePhoto=false;updatePhoto();
+    }catch(e){toast("Deze foto kon niet worden gelezen.")}
+  }
+  camIn.addEventListener("change",function(){var f=camIn.files[0];camIn.value="";onPhoto(f)});
+  galIn.addEventListener("change",function(){var f=galIn.files[0];galIn.value="";onPhoto(f)});
+  var photoSec=h("section",{},h("h2",{class:"sec-title"},"Foto"),photoBox,
+    h("div",{class:"row-actions"},
+      h("button",{class:"btn small",type:"button",onclick:function(){camIn.click()}},ico("camera",16),isTouch()?"Foto nemen":"Foto uploaden"),
+      h("button",{class:"btn small",type:"button",onclick:function(){galIn.click()}},ico("image",16),isTouch()?"Kies uit galerij":"Kies een bestand"),
+      btnRemove),camIn,galIn);
+
+  /* scan + opzoeken */
+  var lookupBox=h("div",{hidden:true});
+  function setLookup(st){
+    lookupBox.replaceChildren();
+    if(!st||st.status==="idle"){lookupBox.hidden=true;return}
+    lookupBox.hidden=false;
+    var close=h("button",{class:"btn small",type:"button",onclick:function(){setLookup(null)}},"Sluiten");
+    if(st.status==="scanning"||st.status==="working"){
+      lookupBox.append(h("div",{class:"lookup",role:"status"},
+        h("h3",{},h("span",{class:"spin"}),st.status==="scanning"?"Code lezen…":"Claude zoekt het product…"),
+        st.status==="working"&&h("div",{class:"row-actions",style:"margin-top:0"},h("button",{class:"btn small",type:"button",onclick:function(){if(formCtl)formCtl.abort()}},"Stoppen"))));
+    }else if(st.status==="error"){
+      lookupBox.append(h("div",{class:"lookup"},h("h3",{},"Dat is niet gelukt"),h("p",{},st.msg),h("div",{class:"row-actions",style:"margin-top:0"},close)));
+    }else if(st.status==="result"){
+      var r=st.data,kv=[];
+      function row(k,v){if(v)kv.push(h("dt",{},k),h("dd",{},v))}
+      row("Naam",r.name);row("Merk",r.brand);row("Model",r.model);row("Serienummer",r.serial);if(r.price!=null)row("Prijs incl. btw",fmtPrice(r.price)+" (indicatief)");
+      if(r.tags.length)row("Kenmerken",r.tags.join(", "));
+      lookupBox.append(h("div",{class:"lookup"},
+        h("h3",{},r.found?"Voorstel van Claude":"Niet herkend",h("span",{class:"pill"},"zekerheid: "+r.confidence)),
+        r.found&&h("dl",{class:"kv",style:"margin:0"},kv),
+        r.found&&r.notes&&h("pre",{},r.notes),
+        r.remark&&h("p",{class:"note"},r.remark),
+        h("p",{class:"note"},"Claude zoekt hier niet live op het web. Dit komt uit zijn eigen kennis en je foto's, dus controleer het voor je het bewaart."),
+        h("div",{class:"row-actions",style:"margin-top:0"},
+          r.found&&h("button",{class:"btn small primary",type:"button",onclick:function(){applyLookup(r);setLookup(null)}},"Neem over in formulier"),close)));
+    }
+  }
+  async function runLookup(){
+    if(!state.sample){setLookup({status:"error",msg:"Opzoeken is in deze weergave niet beschikbaar."});return}
+    if(!(d.barcode||d.name||d.brand||d.model||d.serial||d.pending||d.scanBlob)){
+      setLookup({status:"error",msg:"Scan eerst een code of vul een naam, merk of modelnummer in."});return}
+    if(formCtl)formCtl.abort();
+    var ctl=new AbortController();formCtl=ctl;
+    setLookup({status:"working"});
+    try{
+      var caps=await state.sample.limits().catch(function(){return null});
+      var imgs=[];
+      if(caps&&caps.images){if(d.scanBlob)imgs.push(d.scanBlob);if(d.pending)imgs.push(d.pending.blob);imgs=imgs.slice(0,caps.images.maxCount)}
+      var opts={signal:ctl.signal,modelTier:"default"};if(imgs.length)opts.images=imgs;
+      var raw=await state.sample.json(lookupPrompt(d,imgs.length),opts);
+      if(state.draft!==d)return;
+      setLookup({status:"result",data:cleanLookup(raw)});
+    }catch(e){
+      if(state.draft!==d)return;
+      if(e&&e.code==="cancelled")setLookup(null);else setLookup({status:"error",msg:lookupError(e&&e.code)});
+    }finally{if(formCtl===ctl)formCtl=null}
+  }
+  function syncInputs(){
+    Object.keys(inputs).forEach(function(k){if(typeof d[k]==="string")inputs[k].value=d[k]});
+    renderTags();updateWebLink();
+  }
+  function applyLookup(r){
+    ["name","brand","model","serial"].forEach(function(k){if(!d[k]&&r[k])d[k]=r[k]});
+    if(r.notes){
+      var stamp="Opgezocht via Claude op "+new Date().toLocaleDateString("nl-BE")+"; controleer de gegevens.";
+      var add=r.notes+"\n"+stamp;
+      d.notes=d.notes.trim()?d.notes.trimEnd()+"\n\n"+add:add;
+    }
+    r.tags.forEach(function(t){addTagTo(t)});
+    if(r.price!=null&&parsePrice(d.price)==null)d.price=String(r.price).replace(".",",");
+    syncInputs();toast("Gegevens overgenomen. Vergeet niet op te slaan.");
+  }
+  scanIn.addEventListener("change",async function(){
+    var f=scanIn.files[0];scanIn.value="";if(!f)return;
+    setLookup({status:"scanning"});
+    var blob;
+    try{blob=await resizeImage(f,1800,.9)}catch(e){setLookup({status:"error",msg:"Deze foto kon niet worden gelezen."});return}
+    var code=await decodeCode(blob);
+    if(!code){setLookup({status:"error",msg:"Er staat geen leesbare code op de foto. Kom dichterbij, houd de camera stil en zorg voor licht, of typ de waarde zelf in."});return}
+    d.barcode=code;inputs.barcode.value=code;updateWebLink();
+    try{d.scanBlob=await resizeImage(f,1000,.8)}catch(e){d.scanBlob=null}
+    toast("Gescand: "+code.slice(0,60));
+    runLookup();
+  });
+  var scanSec=h("section",{class:"scan"},
+    h("h2",{},ico("scan",20),"Scan een code"),
+    h("p",{class:"note"},"Neem een foto van de QR-code of streepjescode. Claude herkent het product en stelt naam, specificaties en kenmerken voor."),
+    h("div",{class:"row-actions",style:"margin-top:0"},
+      h("button",{class:"btn primary small",type:"button",onclick:function(){scanIn.click()}},ico("camera",16),isTouch()?"Code scannen":"Foto van code kiezen"),
+      h("button",{class:"btn small",type:"button",onclick:runLookup},ico("wand",16),"Zoek met ingevulde gegevens")),
+    scanIn);
+
+  /* velden */
+  function inp(key,label,opts){
+    opts=opts||{};
+    var el=h("input",{id:"f-"+key,type:"text",value:d[key],autocomplete:"off",spellcheck:false,class:opts.mono?"mono":"",
+      autocapitalize:opts.mono?"none":"sentences",placeholder:opts.ph||"",maxLength:opts.max||150,
+      oninput:function(){d[key]=el.value;if(opts.after)opts.after()}});
+    inputs[key]=el;
+    return {el:el,wrap:h("div",{class:"field"},h("label",{for:"f-"+key},label,opts.req&&h("span",{class:"req"}," *")),opts.inline?h("div",{class:"inline"},el,opts.inline):el,opts.extra)};
+  }
+  var nameErr=h("p",{class:"err",id:"nameErr",hidden:true,role:"alert"},"Vul een naam in.");
+  var fName=inp("name","Naam",{req:true,ph:"bijv. Netwerkswitch 8 poorten",max:200,extra:nameErr,after:function(){nameErr.hidden=true}});
+  fName.el.required=true;fName.el.setAttribute("aria-describedby","nameErr");
+  var fBrand=inp("brand","Merk",{ph:"bijv. TP-Link",max:100});
+  var fModel=inp("model","Modelnummer",{mono:true,max:100});
+  var fSerial=inp("serial","Serienummer",{mono:true,max:100});
+  var webLink=h("a",{class:"note",href:"#",target:"_blank",rel:"noopener",hidden:true,style:"display:inline-flex;align-items:center;gap:4px"},ico("ext",14),"Zoek zelf op het web");
+  var urlHint=h("p",{class:"note",hidden:true},"Tip: houd de productfoto op die pagina ingedrukt (of klik rechts), bewaar hem en kies hem hierboven bij Foto.");
+  function updateWebLink(){
+    var u=asUrl(d.barcode),q=[d.barcode,d.brand,d.model,d.name].filter(Boolean).join(" ").trim();
+    webLink.hidden=!(u||q);urlHint.hidden=!u;
+    if(u){webLink.href=u;webLink.lastChild.textContent="Open productpagina"}
+    else if(q){webLink.href="https://www.google.com/search?q="+encodeURIComponent(q);webLink.lastChild.textContent="Zoek zelf op het web"}
+  }
+  var fBar=inp("barcode","Barcode, QR-waarde of productlink",{mono:true,max:1000,ph:"Code, of https://… naar de productpagina",after:updateWebLink,extra:[webLink,urlHint],
+    inline:h("button",{class:"icon-btn",type:"button","aria-label":"Code scannen met camera",onclick:function(){scanIn.click()}},ico("scan",20))});
+  var fLoc=inp("location","Locatie",{ph:"bijv. Kast A, Plank 2",max:150});
+  var fPrice=inp("price","Prijs incl. btw (€)",{mono:true,max:20,ph:"bijv. 49,99"});fPrice.el.inputMode="decimal";
+
+  /* kenmerken */
+  var tagChips=h("div",{class:"tagchips"}),sugg=h("div",{class:"sugg"});
+  var tagIn=h("input",{id:"f-tags",class:"tagin",type:"text",autocomplete:"off",autocapitalize:"none",enterKeyHint:"done",
+    placeholder:"Typ een kenmerk en druk op Enter"});
+  function addTagTo(raw){
+    String(raw).split(/[,;\n]/).forEach(function(p){
+      var t=clean(p,40);if(!t)return;
+      if(!d.tags.some(function(x){return norm(x)===norm(t)}))d.tags.push(t);
+    });
+  }
+  function renderTags(){
+    tagChips.replaceChildren.apply(tagChips,d.tags.map(function(t,i){
+      return h("span",{class:"tagc"},t,h("button",{type:"button","aria-label":"Verwijder kenmerk "+t,onclick:function(){d.tags.splice(i,1);renderTags()}},ico("x",14)));
+    }));
+    var s=topTags(d.tags.map(norm));
+    sugg.replaceChildren.apply(sugg,s.length?[h("span",{},"Veelgebruikt:")].concat(s.map(function(t){
+      return h("button",{type:"button",onclick:function(){addTagTo(t);renderTags()}},"+ "+t);
+    })):[]);
+  }
+  tagIn.addEventListener("keydown",function(e){
+    if(e.key==="Enter"||e.key===","){e.preventDefault();addTagTo(tagIn.value);tagIn.value="";renderTags()}
+    else if(e.key==="Backspace"&&!tagIn.value&&d.tags.length){d.tags.pop();renderTags()}
+  });
+  tagIn.addEventListener("blur",function(){if(tagIn.value.trim()){addTagTo(tagIn.value);tagIn.value="";renderTags()}});
+  var tagField=h("div",{class:"field"},h("label",{for:"f-tags"},"Kenmerken / tags"),tagChips,tagIn,sugg);
+
+  var notes=h("textarea",{id:"f-notes",rows:9,placeholder:"Afmetingen, voeding, aansluitingen, aankoop, garantie…",
+    oninput:function(){d.notes=notes.value}});
+  notes.value=d.notes;inputs.notes=notes;
+  var notesField=h("div",{class:"field"},h("label",{for:"f-notes"},"Specificaties & notities"),notes);
+
+  var fields=h("section",{},h("h2",{class:"sec-title"},"Gegevens"),
+    h("div",{class:"fields"},fName.wrap,h("div",{class:"two"},fBrand.wrap,fModel.wrap),h("div",{class:"two"},fSerial.wrap,fPrice.wrap),fBar.wrap,fLoc.wrap,tagField,notesField));
+
+  /* verwijderen */
+  var delZone=null;
+  if(!isNew){
+    var delBox=h("div",{});
+    function showAsk(){
+      delBox.replaceChildren(h("p",{class:"note"},"Dit item en zijn foto worden definitief verwijderd."),
+        h("div",{class:"row-actions"},
+          h("button",{class:"btn small danger",type:"button",onclick:doDelete},ico("trash",16),"Ja, verwijder"),
+          h("button",{class:"btn small",type:"button",onclick:showBtn},"Annuleren")));
+    }
+    function showBtn(){delBox.replaceChildren(h("button",{class:"btn small danger",type:"button",onclick:showAsk},ico("trash",16),"Item verwijderen"))}
+    async function doDelete(){
+      try{
+        await state.col.doc(d.id).delete();
+        if(state.assets){try{if(d.photoId)await state.assets.delete(d.photoId);if(d.thumbId)await state.assets.delete(d.thumbId)}catch(e){}}
+        toast("Item verwijderd");leave();
+      }catch(e){toast("Verwijderen is mislukt. Probeer het opnieuw.")}
+    }
+    showBtn();delZone=h("section",{class:"danger-zone"},delBox);
+  }
+
+  /* opslaan */
+  var saveBtn=h("button",{class:"btn primary",type:"button",onclick:save},"Opslaan");
+  async function save(){
+    if(saving)return;
+    d.name=clean(d.name,200);
+    if(!d.name){nameErr.hidden=false;fName.el.focus();return}
+    if(String(d.price).trim()&&parsePrice(d.price)==null){toast("Prijs niet herkend. Gebruik bijvoorbeeld 49,99.");fPrice.el.focus();return}
+    if(!state.col){toast("Opslag is niet beschikbaar in deze weergave.");return}
+    tagIn.dispatchEvent(new Event("blur"));
+    saving=true;saveBtn.disabled=true;saveBtn.textContent="Opslaan…";
+    try{
+      var photoId=d.photoId,thumbId=d.thumbId,oldP=d.photoId,oldT=d.thumbId;
+      if(d.pending){
+        var up=await Promise.all([state.assets.upload(d.pending.blob,{type:"image/jpeg"}),state.assets.upload(d.pending.thumb,{type:"image/jpeg"})]);
+        photoId=up[0].id;thumbId=up[1].id;
+      }else if(d.removePhoto){photoId=null;thumbId=null}
+      var now=Date.now();
+      await state.col.doc(d.id||newId()).set({name:d.name,brand:clean(d.brand,100),model:clean(d.model,100),serial:clean(d.serial,100),
+        barcode:clean(d.barcode,1000),price:parsePrice(d.price),notes:d.notes,tags:d.tags.slice(),location:clean(d.location,150),
+        photoId:photoId||null,thumbId:thumbId||null,createdAt:d.createdAt||now,updatedAt:now});
+      if((d.pending||d.removePhoto)&&state.assets){
+        try{if(oldP)await state.assets.delete(oldP);if(oldT)await state.assets.delete(oldT)}catch(e){}
+      }
+      toast("Opgeslagen");leave();
+    }catch(e){
+      var c=e&&e.code;
+      toast(c==="invalid_argument"||c==="not_granted"?"Opslaan niet toegestaan: je hebt geen schrijfrechten op deze pagina."
+        :c==="quota_exceeded"||c==="quota_or_state"?"De opslagruimte is vol."
+        :c==="too_large"?"De foto is te groot."
+        :"Opslaan is mislukt. Probeer het opnieuw.");
+    }finally{saving=false;saveBtn.disabled=false;saveBtn.textContent="Opslaan"}
+  }
+
+  var lead=isNew?[scanSec,lookupBox,photoSec]:[photoSec,scanSec,lookupBox];
+  root.append(
+    h("header",{class:"fhead"},h("div",{class:"wrap fhead-in"},
+      h("button",{class:"icon-btn",type:"button","aria-label":"Terug naar overzicht",onclick:leave},ico("back")),
+      h("h1",{},isNew?"Nieuw item":"Item bewerken"))),
+    h("main",{class:"wrap form"},h("div",{class:"form-side"},lead),h("div",{class:"form-main"},fields,delZone)),
+    h("div",{class:"actions"},h("div",{class:"wrap"},saveBtn,h("button",{class:"btn",type:"button",onclick:leave},"Annuleren"))));
+  updatePhoto();renderTags();updateWebLink();
+  if(isNew)setTimeout(function(){},0);
+}
+
+/* ---------- routes ---------- */
+function showView(v){$("#listView").hidden=v!=="list";$("#formView").hidden=v!=="form"}
+function formMessage(title,text){
+  var root=$("#formView");root.replaceChildren(
+    h("header",{class:"fhead"},h("div",{class:"wrap fhead-in"},h("button",{class:"icon-btn",type:"button","aria-label":"Terug naar overzicht",onclick:leave},ico("back")),h("h1",{},"Item"))),
+    h("main",{class:"wrap"},msgBox(title,text)));
+}
+function route(){
+  var hash=decodeURIComponent(location.hash.replace(/^#/,""));
+  var wasList=!$("#listView").hidden;
+  if(hash==="nieuw"||hash.indexOf("item-")===0){
+    if(wasList)state.scroll=window.scrollY;
+    freeDraft();showView("form");window.scrollTo(0,0);
+    if(hash==="nieuw"){state.draft=blankDraft();buildForm();return}
+    if(!state.loaded){formMessage("Laden…","");return}
+    var it=state.items.find(function(x){return "item-"+x.id===hash});
+    if(!it){formMessage("Item niet gevonden","Dit item bestaat niet meer. Ga terug naar het overzicht.");return}
+    state.draft=draftFrom(it);buildForm();return;
+  }
+  freeDraft();showView("list");renderList();
+  window.scrollTo(0,wasList?window.scrollY:state.scroll);
+}
+
+/* ---------- SQL-export (MariaDB) ---------- */
+var SQL_SCHEMA=[
+  'CREATE DATABASE IF NOT EXISTS Inventaris CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;',
+  'USE Inventaris;',
+  '',
+  'CREATE TABLE IF NOT EXISTS Hardware (',
+  '  id             VARCHAR(40)   NOT NULL,',
+  '  naam           VARCHAR(200)  NOT NULL,',
+  '  merk           VARCHAR(100)  NULL,',
+  '  modelnummer    VARCHAR(100)  NULL,',
+  '  serienummer    VARCHAR(100)  NULL,',
+  '  barcode        VARCHAR(1000) NULL,',
+  '  prijs_incl_btw DECIMAL(10,2) NULL,',
+  '  specificaties  MEDIUMTEXT    NULL,',
+  '  locatie        VARCHAR(150)  NULL,',
+  '  foto_id        CHAR(32)      NULL,',
+  '  thumb_id       CHAR(32)      NULL,',
+  '  aangemaakt_op  DATETIME      NULL,',
+  '  gewijzigd_op   DATETIME      NULL,',
+  '  PRIMARY KEY (id),',
+  '  KEY idx_naam (naam),',
+  '  KEY idx_serienummer (serienummer),',
+  '  KEY idx_barcode (barcode(191))',
+  ') ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;',
+  '',
+  'CREATE TABLE IF NOT EXISTS Tag (',
+  '  id   INT UNSIGNED NOT NULL AUTO_INCREMENT,',
+  '  naam VARCHAR(40)  NOT NULL,',
+  '  PRIMARY KEY (id),',
+  '  UNIQUE KEY uq_tag_naam (naam)',
+  ') ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;',
+  '',
+  'CREATE TABLE IF NOT EXISTS HardwareTag (',
+  '  hardware_id VARCHAR(40)  NOT NULL,',
+  '  tag_id      INT UNSIGNED NOT NULL,',
+  '  PRIMARY KEY (hardware_id, tag_id),',
+  '  CONSTRAINT fk_ht_hw  FOREIGN KEY (hardware_id) REFERENCES Hardware (id) ON DELETE CASCADE,',
+  '  CONSTRAINT fk_ht_tag FOREIGN KEY (tag_id)      REFERENCES Tag (id)      ON DELETE CASCADE',
+  ') ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;'
+];
+var Q=String.fromCharCode(39),BS=String.fromCharCode(92),NL=String.fromCharCode(10),CR=String.fromCharCode(13),NUL=String.fromCharCode(0);
+var sqlDl=null;
+function sqlQ(v){
+  if(v==null||v==='')return 'NULL';
+  var s=String(v).split(BS).join(BS+BS).split(Q).join(Q+Q).split(NUL).join(BS+'0').split(CR).join(BS+'r').split(NL).join(BS+'n');
+  return Q+s+Q;
+}
+function sqlDate(ms){return typeof ms==='number'&&ms>0?Q+new Date(ms).toISOString().slice(0,19).replace('T',' ')+Q:'NULL'}
+function sqlPrice(p){return typeof p==='number'&&isFinite(p)?p.toFixed(2):'NULL'}
+function buildSql(withSchema){
+  var out=[];
+  if(withSchema)out.push(SQL_SCHEMA.join(NL));else out.push('USE Inventaris;');
+  out.push('');
+  out.push('-- Export van '+new Date().toISOString().slice(0,19).replace('T',' ')+' UTC, '+state.items.length+' items');
+  out.push('START TRANSACTION;');
+  state.items.slice().sort(function(a,b){return a.name.localeCompare(b.name,'nl',{sensitivity:'base'})}).forEach(function(it){
+    out.push('INSERT INTO Hardware (id, naam, merk, modelnummer, serienummer, barcode, prijs_incl_btw, specificaties, locatie, foto_id, thumb_id, aangemaakt_op, gewijzigd_op) VALUES ('+
+      [sqlQ(it.id),sqlQ(it.name),sqlQ(it.brand),sqlQ(it.model),sqlQ(it.serial),sqlQ(it.barcode),sqlPrice(it.price),sqlQ(it.notes),sqlQ(it.location),sqlQ(it.photoId),sqlQ(it.thumbId),sqlDate(it.createdAt),sqlDate(it.updatedAt)].join(', ')+')'+NL+'  ON DUPLICATE KEY UPDATE naam = VALUES(naam), merk = VALUES(merk), modelnummer = VALUES(modelnummer), serienummer = VALUES(serienummer), barcode = VALUES(barcode), prijs_incl_btw = VALUES(prijs_incl_btw), specificaties = VALUES(specificaties), locatie = VALUES(locatie), foto_id = VALUES(foto_id), thumb_id = VALUES(thumb_id), gewijzigd_op = VALUES(gewijzigd_op);');
+    out.push('DELETE FROM HardwareTag WHERE hardware_id = '+sqlQ(it.id)+';');
+    var seen={};
+    it.tags.forEach(function(t){
+      var k=norm(t);if(!k||seen[k])return;seen[k]=1;
+      out.push('INSERT IGNORE INTO Tag (naam) VALUES ('+sqlQ(t)+');');
+      out.push('INSERT IGNORE INTO HardwareTag (hardware_id, tag_id) SELECT '+sqlQ(it.id)+', id FROM Tag WHERE naam = '+sqlQ(t)+';');
+    });
+  });
+  out.push('COMMIT;');
+  return out.join(NL)+NL;
+}
+function sqlRefresh(){
+  $('#sqlText').value=buildSql($('#sqlSchema').checked);
+  var n=state.items.length;
+  $('#sqlInfo').textContent=n+(n===1?' item':' items')+' met ON DUPLICATE KEY UPDATE: bestaande items (zelfde id) worden bijgewerkt, nieuwe toegevoegd. Items die je in de app verwijderde, blijven in de database staan.';
+}
+function sqlOpen(){sqlRefresh();var s=$('#sqlSheet');s.hidden=false;s.scrollTop=0;$('#sqlClose').focus()}
+function sqlClose(){$('#sqlSheet').hidden=true;$('#sqlBtn').focus()}
+function sqlCopy(){
+  var t=$('#sqlText'),text=t.value;
+  var fail=function(){t.focus();t.select();toast('Kopiëren is hier niet toegestaan. De tekst is geselecteerd, kopieer hem zelf.')};
+  if(navigator.clipboard&&navigator.clipboard.writeText)navigator.clipboard.writeText(text).then(function(){toast('SQL gekopieerd')},fail);else fail();
+}
+function sqlSave(){
+  if(!sqlDl)return;
+  var day=new Date().toISOString().slice(0,10);
+  sqlDl.save({filename:'inventaris-'+day+'.sql.txt',data:$('#sqlText').value}).then(function(){toast('Bestand bewaard')},function(e){if(!e||e.code!=='declined')toast('Downloaden is niet gelukt. Gebruik Kopieer SQL.')});
+}
+
+/* ---------- start ---------- */
+function init(){
+  var mqs=["(min-width:1024px)","(min-width:640px)"].map(function(q){return window.matchMedia(q)});
+  function setDevice(){document.documentElement.dataset.device=mqs[0].matches?"desktop":mqs[1].matches?"tablet":"phone";document.documentElement.dataset.input=isTouch()?"touch":"pointer"}
+  setDevice();mqs.forEach(function(m){m.addEventListener("change",setDevice)});
+  document.addEventListener("keydown",function(e){
+    var t=e.target&&e.target.tagName;
+    if(e.key==="/"&&!e.metaKey&&!e.ctrlKey&&t!=="INPUT"&&t!=="TEXTAREA"&&!$("#listView").hidden){e.preventDefault();$("#q").focus()}
+  });
+  $("#searchIco").append(ico("search",20));
+  $("#qclear").append(ico("x",18));
+  $("#fab").append(ico("plus",20),"Nieuw item");
+  $("#fab").addEventListener("click",function(){location.hash="nieuw"});
+  $('#sqlClose').append(ico('x',20));
+  $('#sqlBtn').addEventListener('click',sqlOpen);
+  $('#sqlClose').addEventListener('click',sqlClose);
+  $('#sqlSchema').addEventListener('change',sqlRefresh);
+  $('#sqlCopy').addEventListener('click',sqlCopy);
+  $('#sqlSave').addEventListener('click',sqlSave);
+  document.addEventListener('keydown',function(e){if(e.key==='Escape'&&!$('#sqlSheet').hidden)sqlClose()});
+  $("#q").addEventListener("input",function(e){state.query=e.target.value;$("#qclear").hidden=!state.query;renderList()});
+  $("#qclear").addEventListener("click",function(){state.query="";$("#q").value="";$("#qclear").hidden=true;renderList();$("#q").focus()});
+  window.addEventListener("hashchange",route);
+  renderList();route();
+  var use=function(n){return window.claude&&window.claude.use?window.claude.use(n).catch(function(){return null}):Promise.resolve(null)};
+  use("assets").then(function(a){state.assets=a});
+  use("sample").then(function(s){state.sample=s});
+  use('downloads').then(function(x){sqlDl=x;$('#sqlSave').hidden=!x});
+  use("db").then(function(db){
+    if(!db){state.dbMissing=true;renderList();return}
+    state.col=db.collection("hardware");
+    var timer=setTimeout(function(){if(!state.loaded){state.slow=true;if(!$("#listView").hidden)renderList()}},10000);
+    state.col.onSnapshot(function(snap){
+      state.items=snap.docs.map(toItem);
+      var first=!state.loaded;
+      if(!snap.metadata.fromCache||snap.size>0)state.loaded=true;
+      if(state.loaded)clearTimeout(timer);
+      if(!$("#listView").hidden)renderList();
+      else if(first&&state.loaded&&!state.draft)route();
+    },function(){state.dbMissing=true;state.loaded=false;clearTimeout(timer);if(!$("#listView").hidden)renderList()});
+  });
+}
+init();
+})();
+</script>
